@@ -58,16 +58,8 @@ final class EditorPane {
     }
     private void addPoint(float x,float y){
         record();
-        if(draft.keys.isEmpty()||draft.autoPoint){
-            // One tap is useful even on a paused middle frame. Replace uncertain tracks first.
-            draft.keys.clear();draft.put(new Script.Point(0,x,y,.112f,true));
-        }else{
-            long t=offset;
-            for(Script.Point key:draft.keys)if(Math.abs(key.at-t)<85){t=key.at;break;}
-            if(draft.keys.size()>=Script.MAX_KEYS){u.toast("定位点已满");return;}
-            draft.put(new Script.Point(t,x,y,.112f,t==0||newShot));
-        }
-        draft.autoPoint=false;
+        try{draft.mark(offset,x,y,newShot);}
+        catch(IllegalStateException full){u.toast(full.getMessage());return;}
         if(cut!=null)cut.setChecked(false);
         refreshInfo();p.bubbles.reset();
     }
@@ -78,8 +70,8 @@ final class EditorPane {
         if(draft.autoPoint)status="待确认 · "+status;
         state.setText(status);
         clock.setText(String.format(Locale.ROOT,"%.2f / %.2f 秒",offset/1000.,(draft.end-draft.start)/1000.));
-        if(draft.keys.isEmpty())label.setText("轻点说话人的脸，可为整句设置位置。");
-        else label.setText("拖动时间条再点画面可跟随人物。换镜前先勾选切镜。");
+        if(draft.keys.isEmpty())label.setText("轻点说话人的脸，整句跟随此位置。勾选切镜则从当前时刻开始。");
+        else label.setText("拖动时间条再点画面可跟随人物。换镜时勾选切镜，原有断点会保留。");
     }
     LinearLayout header(){
         LinearLayout bar=u.row();u.pad(bar,4,0,12,0);

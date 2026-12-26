@@ -136,8 +136,13 @@ public final class MainActivity extends ComponentActivity {
             LinearLayout info=u.flex(item,u.col(),-2);
             u.fill(info,u.single(w.name,15,Ui.INK,true));
             u.space(info,5);
-            String n=w.count==0?"视频":w.count+" 条字幕";
-            u.fill(info,u.single(n+"   ·   "+Ui.clock(w.position)+" / "+Ui.clock(w.duration),12,Ui.SUB,false));
+            String n=w.count==0?"视频":w.subtitle.toLowerCase(Locale.ROOT).endsWith(".json")?"气泡工程":
+                    w.subtitle.startsWith("MKV ")?"内封轨":"外接字幕";
+            u.fill(info,u.single(n+"  ·  "+Ui.clock(w.position)+" / "+Ui.clock(w.duration),12,Ui.SUB,false));
+            if(!w.subtitle.isEmpty()){
+                u.space(info,3);
+                u.fill(info,u.single(w.subtitle,11,Ui.SUB,false));
+            }
             u.space(info,6);
             FrameLayout progress=u.add(info,new FrameLayout(this),-1,3);
             progress.setBackground(u.round(Ui.LINE,2));

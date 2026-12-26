@@ -49,6 +49,8 @@ final class BubbleView extends View {
         float bw,bh,px,py,title,fs;
         int color,shape,quantity;
         Placement.Box rect;
+        Placement.Box manualGuard;
+        Placement.Box[] faces;
         Script.Point point,placed;
         int zone;
     }
@@ -65,6 +67,12 @@ final class BubbleView extends View {
     }
     private void measureCaption(Caption b,int count) {
         String content=b.line.display(language);
+        b.faces=new Placement.Box[b.line.avoid.size()];
+        b.manualGuard=null;
+        for(int i=0;i<b.faces.length;i++){
+            Script.Guard f=b.line.avoid.get(i);
+            b.faces[i]=new Placement.Box(f.left*getWidth(),f.top*getHeight(),f.right*getWidth(),f.bottom*getHeight());
+        }
         Script.Person role=preview==null?script.people.get(b.line.role):override;
         b.label=role==null?"":role.name;
         if(preview==null && b.line.estimated && !allowEstimates)b.label="";
@@ -136,6 +144,13 @@ final class BubbleView extends View {
             cache.clear();active.add(new Script.Line(0,Long.MAX_VALUE,embedded,"","",0,false));
         }else active.add(cache.get(0).line);
     }
+    private Placement.Box pointGuard(Caption b,Script.Point pos) {
+        float x=pos.x*getWidth(),y=pos.y*getHeight(),r=pos.radius*getHeight();
+        if(b.manualGuard==null || Math.abs(b.manualGuard.cx()-x)>r*.12f ||
+                Math.abs(b.manualGuard.t-(y-r*1.2f))>r*.12f)
+            b.manualGuard=new Placement.Box(x-r,y-r*1.2f,x+r,y+r*.74f);
+        return b.manualGuard;
+    }
     @Override protected void onDraw(Canvas c) {
         if(script==null||getWidth()<30||getHeight()<25)return;
         if(mode==2 && preview==null)return;
@@ -175,14 +190,15 @@ final class BubbleView extends View {
                 b.line=l;b.rect=null;b.point=null;measureCaption(b,count);
             }
             int zone=0;
-            for(Script.Guard f:l.avoid) if(!wrongCut && f.from<=ms-l.start && ms-l.start<f.until) {
+            for(int j=0;j<l.avoid.size()&&!wrongCut;j++){
+                Script.Guard f=l.avoid.get(j);
+                if(f.from>ms-l.start||ms-l.start>=f.until)continue;
                 zone=31*zone+System.identityHashCode(f);
-                if(guards.size()<18)guards.add(new Placement.Box(w*f.left,h*f.top,w*f.right,h*f.bottom));
+                if(guards.size()<18)guards.add(b.faces[j]);
             }
             Script.Point pos=preview==null&&(wrongCut||(!allowEstimates&&l.autoPoint))?null:l.locate(ms);
             if(pos!=null && zone==0){
-                float x=pos.x*w,y=pos.y*h,r=pos.radius*h;
-                guards.add(new Placement.Box(x-r,y-r*1.2f,x+r,y+r*.74f));
+                guards.add(pointGuard(b,pos));
             }
             if(discontinuity || (b.point==null)!=(pos==null) || zone!=b.zone ||
                     (pos!=null && b.point!=null && (Math.abs(pos.x-b.point.x)>.16f || Math.abs(pos.y-b.point.y)>.21f))){

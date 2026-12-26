@@ -67,6 +67,17 @@ public class ScriptTest {
         assertNotNull(l.locate(1250));
         l.put(Script.Point.off(950));assertNull(l.locate(1250));
     }
+    @Test public void localCorrectionKeepsLaterCutAndOffscreenState() {
+        Script.Line line=new Script.Line(2500,6000,"镜头","","",0,false);
+        line.mark(300,.2f,.45f,false);
+        line.mark(1600,.8f,.50f,true);
+        line.put(Script.Point.off(2500));
+        line.mark(1610,.84f,.50f,false);
+        assertEquals(.2f,line.locate(4099).x,.001f);
+        assertEquals(.84f,line.locate(4100).x,.001f);
+        assertNull(line.locate(5000));
+        assertEquals(3,line.keys.size());
+    }
     @Test public void exportRoundTrip() throws Exception {
         Script s=Subtitles.parse(ass);s.delay=-200;
         s.lines.get(2).put(new Script.Point(0,.23f,.66f,.12f,true));

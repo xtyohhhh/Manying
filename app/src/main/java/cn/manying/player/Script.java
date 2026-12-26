@@ -67,6 +67,23 @@ public final class Script {
             for(Point p:keys)if(p.visible())return true;
             return false;
         }
+        /** Snap near an existing point only in the same visible stretch. Preserve cuts and future keys. */
+        void mark(long offset,float x,float y,boolean newShot){
+            long t=Math.max(0,Math.min(end-start-1,offset));
+            if(keys.isEmpty()&&!newShot)t=0;
+            boolean cut=newShot||t==0;
+            if(!newShot){
+                long nearest=85,at=t;
+                for(Point key:keys){
+                    if(key.at>t&&key.cut)break;
+                    if(!key.visible()&&key.at<=t){nearest=85;at=t;continue;}
+                    long gap=Math.abs(t-key.at);
+                    if(key.visible()&&gap<nearest){at=key.at;nearest=gap;cut=key.cut;}
+                }
+                t=at;
+            }
+            put(new Point(t,x,y,.112f,cut));
+        }
         /** Key times are relative to this sentence. Do not glide across edits or disappearances. */
         Point locate(long time) {
             if(time<start || time>=end || keys.isEmpty()) return null;
