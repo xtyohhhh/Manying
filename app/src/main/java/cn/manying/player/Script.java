@@ -11,6 +11,7 @@ public final class Script {
     final List<Line> lines=new ArrayList<>();
     final LinkedHashMap<String,Person> people=new LinkedHashMap<>();
     int skipped, delay;
+    long referenceDuration;
     private long[] longest=new long[0];
 
     static class Person {
@@ -44,7 +45,7 @@ public final class Script {
         final long start,end;
         String text,alt,role;
         int kind;
-        boolean top,estimated;
+        boolean top,estimated,autoPoint;
         final ArrayList<Point> keys=new ArrayList<>();
         final ArrayList<Guard> avoid=new ArrayList<>();
 
@@ -59,8 +60,12 @@ public final class Script {
         }
         Line copy() {
             Line l=new Line(start,end,text,alt,role,kind,top);
-            l.estimated=estimated; l.keys.addAll(keys); l.avoid.addAll(avoid);
+            l.estimated=estimated; l.autoPoint=autoPoint; l.keys.addAll(keys); l.avoid.addAll(avoid);
             return l;
+        }
+        boolean hasAnchor() {
+            for(Point p:keys)if(p.visible())return true;
+            return false;
         }
         /** Key times are relative to this sentence. Do not glide across edits or disappearances. */
         Point locate(long time) {
@@ -107,6 +112,17 @@ public final class Script {
         for(int i=0;i<lines.size();i++) longest[i]=Math.max(i==0?0:longest[i-1],lines.get(i).end);
     }
     int size() { return lines.size(); }
+    // Editing is copy-on-write. Only replace the live model after AtomicFile succeeded.
+    Script fork() {
+        Script result=new Script();
+        result.lines.addAll(lines);
+        result.people.putAll(people);
+        result.delay=delay;
+        result.skipped=skipped;
+        result.referenceDuration=referenceDuration;
+        result.longest=longest; // Times don't change when a label, colour or anchor is edited.
+        return result;
+    }
     long end() { return size()==0 ? 0 : longest[size()-1]; }
     int dialogueCount() {
         int n=0;

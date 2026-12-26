@@ -12,6 +12,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = '1.0'
+        testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
         release {
@@ -33,4 +34,14 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.9.3'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}
+
+// Invalidate the integration cases when private test inputs change. Neither file is packaged.
+tasks.withType(Test).configureEach {
+    ['MANYING_TEST_SUBTITLES','MANYING_TEST_PROJECT','MANYING_TEST_MKV'].each { variable ->
+        def privateFile = System.getenv(variable)
+        if (privateFile) inputs.file(privateFile).withPropertyName(variable)
+    }
 }

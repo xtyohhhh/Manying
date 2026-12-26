@@ -27,22 +27,23 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
     final MainActivity a;
     final Ui u;
     final Library.Work work;
-    final FrameLayout stage,film;
+    final FrameLayout stage;
+    final VideoFrame film;
     final BubbleView bubbles;
-    final TextureView texture;
+    final SurfaceView surface;
     final SharedPreferences settings;
     final ExoPlayer engine;
+    private final DecoderPolicy decoder=new DecoderPolicy();
     final Handler main=new Handler(Looper.getMainLooper());
     Script script;
     EditorPane editor;
     private float ratio=16f/9f;
     private boolean full,dead,drag,ready,showChrome=true;
-    private int highlight=-1,chromeRev;
+    private int highlight=-1;
     private long lastScroll,lastClock=-1,landscapeChange;
-    private int oldRatioKey=-1;
     private FrameLayout fullUi,playSlot;
     private ProgressBar spinner;
-    private LinearLayout column,modeBar,tools;
+    private LinearLayout column,modeBar;
     private TextView now,total,listTitle;
     private SeekBar seek;
     private ListView list;
@@ -53,7 +54,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         @Override public void run(){
             if(dead)return;
             update();
-            main.postDelayed(this,enginePlaying()?34:180);
+            main.postDelayed(this,enginePlaying()?42:160);
         }
     };
 
@@ -61,14 +62,14 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         super(act);
         a=act;u=a.u;work=w;script=s;
         settings=a.getSharedPreferences("display",Context.MODE_PRIVATE);
-        engine=new ExoPlayer.Builder(a).build();
+        engine=decoder.player(a);
         engine.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),true);
         engine.setHandleAudioBecomingNoisy(true);
         engine.addListener(this);
         stage=new FrameLayout(a);stage.setBackgroundColor(0xff14121d);
-        film=new FrameLayout(a);
-        texture=new TextureView(a);film.addView(texture,new LayoutParams(-1,-1));
+        film=new VideoFrame(a);
+        surface=new SurfaceView(a);film.addView(surface,new LayoutParams(-1,-1));
         bubbles=new BubbleView(a);bubbles.setScript(s);
         bubbles.mode=settings.getInt("mode",0);bubbles.language=settings.getInt("lang",0);
         bubbles.scale=settings.getFloat("size",1f);
@@ -81,7 +82,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->fitVideo());
         stage.setContentDescription("点按画面播放或暂停");
         stage.setOnClickListener(v->{if(editor==null){if(full)setChrome(!showChrome);else toggle();}});
-        engine.setVideoTextureView(texture);
+        engine.setVideoSurfaceView(surface);
     }
     void open(long at,boolean autoplay){
         full=landscape();
@@ -127,7 +128,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         persistProgress();dead=true;
         main.removeCallbacksAndMessages(null);
         engine.removeListener(this);
-        engine.clearVideoTextureView(texture);engine.release();
+        engine.release();
         stage.setKeepScreenOn(false);a.filmBars(false);
     }
     @Override public void onVideoSizeChanged(@NonNull VideoSize size) {
@@ -146,9 +147,21 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         spinner.setVisibility(state==Player.STATE_BUFFERING?VISIBLE:GONE);
         if(state==Player.STATE_READY){
             ready=true;work.duration=duration();persistProgress();lastClock=-1;
+            checkDuration();
         }
         if(state==Player.STATE_ENDED){persistProgress();setChrome(true);}
         refreshPlay();
+    }
+    private void checkDuration(){
+        if(work.duration<=0)return;
+        if(script.referenceDuration==0)script.referenceDuration=work.duration;
+        boolean mismatch=Math.abs(script.referenceDuration-work.duration)>1700;
+        if(mismatch && !bubbles.wrongCut)u.toast("视频时长与工程不一致，已隐藏指向以避免错位");
+        if(bubbles.wrongCut!=mismatch){
+            bubbles.wrongCut=mismatch;
+            bubbles.reset();
+            if(adapter!=null)adapter.notifyDataSetChanged();
+        }
     }
     @Override public void onCues(@NonNull CueGroup group) {
         if(script.size()>0)return;
@@ -162,6 +175,17 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
     }
     @Override public void onPlayerError(@NonNull PlaybackException e){
         if(dead || a.isFinishing())return;
+        if(decoder.canRetry(e.errorCode)){
+            long at=position();
+            main.post(()->{
+                if(dead)return;
+                engine.stop();
+                engine.seekTo(at);
+                engine.prepare();
+                u.toast("已重试兼容解码");
+            });
+            return;
+        }
         spinner.setVisibility(GONE);pause();setChrome(true);
         new AlertDialog.Builder(a).setTitle("视频暂时无法播放")
             .setMessage("请确认文件仍在本机、读取权限有效且设备支持此编码。可在最近播放里重新关联视频，或改用 H.264 与 AAC 的 MP4。\n\n"+e.getErrorCodeName())
@@ -183,7 +207,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
     }
     private void leaveFull(){
         full=false;landscapeChange=SystemClock.uptimeMillis();
-        a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);rebuild();
+        a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER);rebuild();
     }
     void rotate(){
         if(dead)return;
@@ -206,15 +230,19 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
     }
     private void rebuild(){
         if(dead)return;
-        if(stage.getParent()!=null)((ViewGroup)stage.getParent()).removeView(stage);
-        removeAllViews();a.filmBars(full);
+        // Never detach the video Surface while opening the editor, changing settings or rotating.
+        // Replacing it while paused can leave audio and the caption visible over a black frame.
+        if(column!=null)removeView(column);
+        if(fullUi!=null)removeView(fullUi);
+        a.filmBars(full);
         setBackgroundColor(full?Color.BLACK:Ui.PAPER);
-        column=u.col();addView(column,new LayoutParams(-1,-1));
+        column=u.col();addView(column,0,new LayoutParams(-1,-1));
+        if(stage.getParent()==null)addView(stage,new LayoutParams(-1,-1));
         list=null;adapter=null;modeBar=null;playSlot=null;now=null;total=null;seek=null;
-        fullUi=null;lastClock=-1;highlight=-1;showChrome=true;chromeRev++;
+        fullUi=null;lastClock=-1;highlight=-1;showChrome=true;
         refreshLines();
         if(full){
-            addView(stage,new LayoutParams(-1,-1));
+            stage.setLayoutParams(new LayoutParams(-1,-1));
             fullUi=new FrameLayout(a);addView(fullUi,new LayoutParams(-1,-1));
             LinearLayout top=header();top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{0x940e0a1a,0x000e0a1a}));
@@ -231,7 +259,10 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
             if(editor==null)u.add(column,header(),-1,51);
             else u.add(column,editor.header(),-1,49);
             int stageH=Math.min((int)(w*.5625f),Math.max(110,(int)(h*(editor==null?.414f:.32f))));
-            u.add(column,stage,-1,stageH);
+            u.add(column,new Space(a),-1,stageH);
+            LayoutParams bounds=new LayoutParams(-1,u.dp(stageH));
+            bounds.topMargin=u.dp(editor==null?51:49);
+            stage.setLayoutParams(bounds);
             if(editor!=null){
                 u.add(column,editor.content(),-1,0,1);
             }else{
@@ -323,6 +354,12 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         LinearLayout head=u.row();u.pad(head,17,0,8,0);u.add(column,head,-1,48);
         listTitle=u.flex(head,u.single("对白台本",16,Ui.INK,true),-2);
         if(!visible.isEmpty()){
+            for(Script.Line line:visible)if(line.hasAnchor()&&(bubbles.allowEstimates||!line.autoPoint)){
+                TextView jump=u.single("下个定位",12,Ui.PLUM,true);u.pad(jump,7,0);jump.setGravity(Gravity.CENTER);
+                u.press(jump,Color.TRANSPARENT,12,this::nextAnchor);
+                u.add(head,jump,-2,42);
+                break;
+            }
             TextView follow=u.single("当前句",12,Ui.PLUM,true);u.pad(follow,10,0);follow.setGravity(Gravity.CENTER);
             u.press(follow,Color.TRANSPARENT,12,()->{lastScroll=0;center();});
             u.add(head,follow,-2,42);
@@ -350,7 +387,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
             });
             u.add(column,list,-1,0,1);
         }
-        listTitle.setText(a.getString(R.string.line_count,bubbles.all?"全部字幕":"对白台本",visible.size()));
+        listTitle.setText(visible.isEmpty()?"字幕来源":a.getString(R.string.line_count,bubbles.all?"全部字幕":"对白台本",visible.size()));
     }
 
     private int indexAt(long ms) {
@@ -360,6 +397,20 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
             if(visible.get(m).start<=ms)lo=m+1;else hi=m;
         }
         return lo-1;
+    }
+    private void nextAnchor(){
+        if(bubbles.wrongCut){u.toast("请先选择与工程时长一致的视频");return;}
+        long t=position()-script.delay,first=-1;
+        for(Script.Line line:visible){
+            if(line.autoPoint&&!bubbles.allowEstimates)continue;
+            for(Script.Point key:line.keys)if(key.visible()){
+                long start=line.start+key.at;
+                if(first<0)first=start;
+                if(start>t+140){seek(start+script.delay+25);return;}
+                break;
+            }
+        }
+        if(first>=0)seek(first+script.delay+25);
     }
     private void step(int direction){
         if(visible.isEmpty()){seek(position()+direction*10000);return;}
@@ -387,7 +438,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
                 if(pos/1000!=lastClock/1000||lastClock<0)now.setText(Ui.clock(pos));
                 String whole=Ui.clock(limit);
                 if(!whole.contentEquals(total.getText()))total.setText(whole);
-                if(limit>0)seek.setProgress((int)(pos*10000/limit));
+                if(limit>0&&(lastClock<0||pos/150!=lastClock/150))seek.setProgress((int)(pos*10000/limit));
             }
             if(adapter!=null){
                 int i=indexAt(at);
@@ -434,7 +485,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
             boolean show=person!=null&&(!item.estimated||bubbles.allowEstimates);
             badge.setVisibility(show?VISIBLE:GONE);
             if(show){
-                badge.setText(item.estimated?a.getString(R.string.estimated,person.name):person.name);
+                badge.setText((item.estimated||item.autoPoint)?a.getString(R.string.estimated,person.name):person.name);
                 badge.setTextColor(Ui.TONES[person.color]);
             }
             body.setText(item.display(bubbles.language));
@@ -473,7 +524,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
                     script=next;bubbles.setScript(next);
                     bubbles.all=next.dialogueCount()==0||settings.getBoolean("all",false);
                     if(bubbles.mode==2)bubbles.mode=0;
-                    applySubtitlePolicy();rebuild();
+                    checkDuration();applySubtitlePolicy();rebuild();
                     u.toast("已导入 "+next.size()+" 条字幕 · "+next.dialogueCount()+" 条对白");
                 };
             });
@@ -492,8 +543,7 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         rebuild();editor.jump();
     }
     void closeEditor(){
-        film.setOnTouchListener(null);
-        film.setClickable(false);
+        film.marker(null);
         stage.setClickable(true);
         bubbles.preview=null;bubbles.override=null;bubbles.marking=false;
         editor=null;
@@ -501,10 +551,13 @@ final class PlayerScreen extends FrameLayout implements Player.Listener {
         if(bubbles.mode==2)bubbles.mode=0;
         rebuild();
     }
-    void saveEdited(Runnable success){
+    void saveEdited(Script next,Runnable success){
         a.work(()->{
-            a.library.save(work,script);
-            return ()->{bubbles.reset();success.run();};
+            a.library.save(work,next);
+            return ()->{
+                script=next;bubbles.setScript(next);
+                success.run();
+            };
         });
     }
 }

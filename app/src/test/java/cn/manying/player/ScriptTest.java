@@ -101,7 +101,55 @@ public class ScriptTest {
             assertEquals(expected,found);
         }
     }
-    /** Optional media check: no subtitle or video is checked into the repository. */
+    @Test public void draftDoesNotOverwriteLiveModel() throws Exception {
+        Script original=Subtitles.parse(ass);
+        Script draft=original.fork();
+        Script.Line line=draft.lines.get(2).copy();
+        line.text="改稿";line.estimated=true;
+        line.put(new Script.Point(0,.34f,.47f,.1f,false));
+        draft.lines.set(2,line);draft.referenceDuration=5040;
+        Script reopen=ScriptIO.decode(ScriptIO.encode(draft));
+        assertTrue(original.lines.get(2).keys.isEmpty());
+        assertNotEquals("改稿",original.lines.get(2).text);
+        assertEquals("改稿",reopen.lines.get(2).text);
+        assertTrue(reopen.lines.get(2).estimated);
+        assertFalse(reopen.lines.get(2).autoPoint);
+        assertEquals(5040,reopen.referenceDuration);
+    }
+    @Test public void importedProjectTimeline() throws Exception {
+        String file=System.getenv("MANYING_TEST_PROJECT");
+        Script s;
+        try(InputStream in=new FileInputStream(file==null?"src/main/assets/studio/demo.manying.json":file)){
+            s=ScriptIO.load(in);
+        }
+        Script saved=ScriptIO.decode(ScriptIO.encode(s));
+        int anchors=0,roles=0;
+        for(int i=0;i<s.size();i++){
+            Script.Line original=s.lines.get(i),reloaded=saved.lines.get(i);
+            assertEquals(original.text,reloaded.text);
+            assertEquals(original.alt,reloaded.alt);
+            assertEquals(original.role,reloaded.role);
+            assertEquals(original.keys.size(),reloaded.keys.size());
+            assertEquals(original.avoid.size(),reloaded.avoid.size());
+            assertEquals(original.estimated,reloaded.estimated);
+            assertEquals(original.autoPoint,reloaded.autoPoint);
+            if(original.hasAnchor())anchors++;
+            if(!original.role.isEmpty())roles++;
+            for(long t=original.start;t<original.end;t+=33){
+                Script.Point a=original.locate(t),b=reloaded.locate(t);
+                if(a==null)assertNull(b);
+                else{
+                    assertNotNull(b);
+                    assertEquals(a.x,b.x,.0001f);
+                    assertEquals(a.y,b.y,.0001f);
+                    assertTrue(b.x>=0 && b.x<=1 && b.y>=0 && b.y<=1);
+                }
+            }
+            assertNull(reloaded.locate(original.end));
+        }
+        System.out.println("Project: events="+s.size()+", speakers="+s.people.size()+", roleLines="+roles+", anchored="+anchors);
+    }
+    /** Optional media check: no private subtitle or video is checked into the repository. */
     @Test public void localScriptIntegrity() throws Exception {
         String path=System.getenv("MANYING_TEST_SUBTITLES");
         org.junit.Assume.assumeTrue(path!=null && !path.isEmpty());

@@ -13,10 +13,12 @@ final class BubbleView extends View {
     private final ArrayList<Placement.Box> guards=new ArrayList<>(),used=new ArrayList<>();
     private final ArrayList<Caption> cache=new ArrayList<>();
     private final float dp;
-    private long ms,previousTime=-1000;
+    private long ms,previousTime=-1000,validUntil=Long.MIN_VALUE;
+    private final StringBuilder plain=new StringBuilder();
+    private final Caption[] spare={new Caption(),new Caption()};
     private Script script;
     int mode,language;
-    boolean all,allowEstimates=true;
+    boolean all,allowEstimates=true,wrongCut;
     float scale=1f;
     String embedded="";
     Script.Line preview;
@@ -29,8 +31,15 @@ final class BubbleView extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
     void setScript(Script s){script=s;embedded="";preview=null;marking=false;reset();}
-    void reset(){cache.clear();previousTime=-1000;invalidate();}
-    void time(long value) {ms=value;invalidate();}
+    void reset(){
+        cache.clear();previousTime=-1000;validUntil=Long.MIN_VALUE;
+        for(Caption b:spare)b.line=null;
+        invalidate();
+    }
+    void time(long value) {
+        long old=ms;ms=value;
+        if(value<old || value>=validUntil)invalidate();
+    }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){reset();}
 
     private static class Caption {
@@ -40,7 +49,7 @@ final class BubbleView extends View {
         float bw,bh,px,py,title,fs;
         int color,shape,quantity;
         Placement.Box rect;
-        Script.Point point;
+        Script.Point point,placed;
         int zone;
     }
 
@@ -58,10 +67,10 @@ final class BubbleView extends View {
         String content=b.line.display(language);
         Script.Person role=preview==null?script.people.get(b.line.role):override;
         b.label=role==null?"":role.name;
-        if(b.line.estimated && !allowEstimates)b.label="";
+        if(preview==null && b.line.estimated && !allowEstimates)b.label="";
         b.shape=role==null?Script.ROUND:role.shape;
         b.color=role==null?5:role.color;
-        if(b.line.estimated&&!allowEstimates){b.color=5;b.shape=Script.ROUND;}
+        if(preview==null&&b.line.estimated&&!allowEstimates){b.color=5;b.shape=Script.ROUND;}
         b.quantity=count;b.value=content;
         float w=getWidth(),h=getHeight(),unit=Math.min(w,h*1.78f);
         float sz=Math.min(26*dp,Math.max(dp*12.8f,unit*.039f))*scale;
@@ -95,17 +104,48 @@ final class BubbleView extends View {
             break;
         }
     }
+    // Reuse the display list until the next time boundary. Only a moving pointer
+    // (or a seek) needs continuous invalidation while a sentence is on screen.
+    private void boundaries(){
+        validUntil=Long.MAX_VALUE;
+        if(preview==null) {
+            int next=script.before(ms)+1;
+            if(next<script.size())validUntil=script.lines.get(next).start;
+        }
+        for(Script.Line l:active) {
+            if(l.end>ms)validUntil=Math.min(validUntil,l.end);
+            if(mode!=0&&preview==null)continue;
+            long t=ms-l.start;
+            for(Script.Guard f:l.avoid) {
+                if(f.from>t)validUntil=Math.min(validUntil,f.from+l.start);
+                if(f.until>t)validUntil=Math.min(validUntil,f.until+l.start);
+            }
+            Script.Point prev=null;
+            for(Script.Point pt:l.keys) {
+                if(pt.at>t) {
+                    validUntil=Math.min(validUntil,pt.at+l.start);
+                    if(!pt.cut && pt.visible() && prev!=null && prev.visible())validUntil=ms+1;
+                    break;
+                }
+                prev=pt;
+            }
+        }
+    }
+    private void prepareEmbedded() {
+        if(cache.isEmpty()||!embedded.equals(cache.get(0).line.text)){
+            cache.clear();active.add(new Script.Line(0,Long.MAX_VALUE,embedded,"","",0,false));
+        }else active.add(cache.get(0).line);
+    }
     @Override protected void onDraw(Canvas c) {
         if(script==null||getWidth()<30||getHeight()<25)return;
         if(mode==2 && preview==null)return;
         active.clear();
         if(preview!=null)active.add(preview);else script.active(ms,all,active);
+        boundaries();
         if(active.isEmpty()) {
             if(!embedded.isEmpty() && script.size()==0) {
                 if(mode==1){drawPlain(c,embedded);return;}
-                if(cache.isEmpty()||!embedded.equals(cache.get(0).line.text)){
-                    cache.clear();active.add(new Script.Line(0,Long.MAX_VALUE,embedded,"","",0,false));
-                } else active.add(cache.get(0).line);
+                prepareEmbedded();
             } else {
                 if(!cache.isEmpty())cache.clear();
                 previousTime=-1000;return;
@@ -113,7 +153,7 @@ final class BubbleView extends View {
         }
         if(preview==null && (mode==1 || active.size()>2 ||
                 (active.size()==1&&active.get(0).kind!=Script.DIALOGUE))){
-            StringBuilder s=new StringBuilder();
+            StringBuilder s=plain;plain.setLength(0);
             for(Script.Line l:active){
                 if(s.length()>0)s.append('\n');
                 s.append(l.display(language));
@@ -129,17 +169,17 @@ final class BubbleView extends View {
         while(cache.size()>count)cache.remove(cache.size()-1);
         for(int i=0;i<count;i++){
             Script.Line l=active.get(i);
-            if(i==cache.size())cache.add(new Caption());
+            if(i==cache.size())cache.add(spare[i]);
             Caption b=cache.get(i);
             if(b.line!=l||b.quantity!=count){
                 b.line=l;b.rect=null;b.point=null;measureCaption(b,count);
             }
             int zone=0;
-            for(Script.Guard f:l.avoid) if(f.from<=ms-l.start && ms-l.start<f.until) {
+            for(Script.Guard f:l.avoid) if(!wrongCut && f.from<=ms-l.start && ms-l.start<f.until) {
                 zone=31*zone+System.identityHashCode(f);
                 if(guards.size()<18)guards.add(new Placement.Box(w*f.left,h*f.top,w*f.right,h*f.bottom));
             }
-            Script.Point pos=(!allowEstimates&&l.estimated)?null:l.locate(ms);
+            Script.Point pos=preview==null&&(wrongCut||(!allowEstimates&&l.autoPoint))?null:l.locate(ms);
             if(pos!=null && zone==0){
                 float x=pos.x*w,y=pos.y*h,r=pos.radius*h;
                 guards.add(new Placement.Box(x-r,y-r*1.2f,x+r,y+r*.74f));
@@ -151,9 +191,15 @@ final class BubbleView extends View {
             b.point=pos;b.zone=zone;
         }
         for(Caption b:cache) {
-            // Keep text at rest while the pointer moves a short distance. The solver tests
-            // the existing box first and penalizes unnecessary moves on continuous shots.
-            b.rect=Placement.choose(w,h,b.bw,b.bh,margin,b.point,b.line.top,guards,used,b.rect);
+            boolean move=b.rect==null||count>1;
+            if(!move && b.point!=null && b.placed!=null) {
+                move=Math.abs(b.point.x-b.placed.x)>.045f || Math.abs(b.point.y-b.placed.y)>.055f;
+                for(Placement.Box f:guards) if(b.rect.overlap(f)>0){move=true;break;}
+            }
+            if(move){
+                b.rect=Placement.choose(w,h,b.bw,b.bh,margin,b.point,b.line.top,guards,used,b.rect);
+                b.placed=b.point;
+            }
             used.add(b.rect);
         }
         if(used.size()>1&&used.get(0).overlap(used.get(1))>0) {
@@ -250,7 +296,7 @@ final class BubbleView extends View {
         c.drawPath(body,paint);
         if(!b.label.isEmpty()) {
             float x=box.l+b.px,y=box.t+b.py;
-            paint.setColor(ink);paint.setStyle(b.line.estimated?Paint.Style.STROKE:Paint.Style.FILL);
+            paint.setColor(ink);paint.setStyle(b.line.estimated||b.line.autoPoint?Paint.Style.STROKE:Paint.Style.FILL);
             paint.setStrokeWidth(border*.9f);
             c.drawCircle(x+unit*.19f,y+unit*.36f,unit*.155f,paint);
             paint.setStyle(Paint.Style.FILL);paint.setTextSize(unit*.70f);

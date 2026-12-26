@@ -74,19 +74,22 @@ public final class Subtitles {
                 if(who.isEmpty()) who=field(fields,parts,"actor");
                 String raw=parts[parts.length-1];
                 long start=ms(field(fields,parts,"start")),end=ms(field(fields,parts,"end"));
-                boolean top=style.endsWith("up")||style.contains("上方")||raw.contains("\\an8");
-                String body=cleanAss(raw),alt="";
-                int split=body.indexOf('\n');
-                // Keep same-language line wraps intact. A font switch often separates bilingual lines.
-                if(split>0 && (raw.contains("\\N{\\fn") || isTranslation(body.substring(0,split),body.substring(split+1)))) {
-                    alt=body.substring(split+1).trim();
-                    body=body.substring(0,split).trim();
-                }
-                add(script,start,end,body,alt,who,kind(style),top);
+                assLine(script,start,end,style,who,raw);
             }
         }
     }
 
+    static void assLine(Script script,long start,long end,String style,String who,String raw) throws IOException {
+        boolean top=style.endsWith("up")||style.contains("上方")||raw.contains("\\an8");
+        String body=cleanAss(raw),alt="";
+        int split=body.indexOf('\n');
+        // Keep same-language line wraps intact. A font switch often separates bilingual lines.
+        if(split>0 && (raw.contains("\\N{\\fn") || isTranslation(body.substring(0,split),body.substring(split+1)))) {
+            alt=body.substring(split+1).trim();
+            body=body.substring(0,split).trim();
+        }
+        add(script,start,end,body,alt,who,kind(style),top);
+    }
     private static boolean isTranslation(String first,String second) {
         return (KANA.matcher(second).find()&&!KANA.matcher(first).find()) ||
                 (HAN.matcher(first).find()&&!HAN.matcher(second).find()&&LATIN.matcher(second).find());
@@ -135,7 +138,7 @@ public final class Subtitles {
             }
         }
     }
-    private static void add(Script s,long begin,long end,String text,String alt,String name,int kind,boolean top) throws IOException {
+    static void add(Script s,long begin,long end,String text,String alt,String name,int kind,boolean top) throws IOException {
         if(begin<0 || end<=begin || end>Script.MAX_MS || text.isEmpty() ||
                 text.length()>Script.MAX_TEXT || alt.length()>Script.MAX_TEXT) {s.skipped++; return;}
         if(s.size()>=Script.MAX_LINES) throw new IOException("单个文件最多支持三万条台词");

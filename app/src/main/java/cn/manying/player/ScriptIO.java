@@ -21,6 +21,8 @@ final class ScriptIO {
             check(root.getInt("manying")==1,"无法打开此版本的漫映工程");
             Script script=new Script();
             script.delay=root.optInt("delay",0);
+            script.referenceDuration=root.optLong("duration",0);
+            check(script.referenceDuration>=0 && script.referenceDuration<=Script.MAX_MS,"视频时长无效");
             check(Math.abs((long)script.delay)<=300000,"字幕偏移超出范围");
             JSONArray persons=root.optJSONArray("people");
             if(persons!=null) {
@@ -46,6 +48,7 @@ final class ScriptIO {
                         (role.isEmpty()||script.people.containsKey(role)),"第 "+(i+1)+" 句时间、台词或角色有误");
                 Script.Line l=new Script.Line(start,end,say,alt,role,kind,item.optBoolean("top",false));
                 l.estimated=item.optBoolean("estimated",false);
+                l.autoPoint=item.optBoolean("autoPoint",l.estimated&&item.has("keys"));
                 JSONArray keys=item.optJSONArray("keys");
                 if(keys!=null) {
                     check(keys.length()<=Script.MAX_KEYS,"单句定位点过多");
@@ -96,6 +99,7 @@ final class ScriptIO {
                 if(l.top) obj.put("top",true);
                 if(l.kind!=0) obj.put("kind",l.kind);
                 if(l.estimated) obj.put("estimated",true);
+                if(l.autoPoint||l.estimated) obj.put("autoPoint",l.autoPoint);
                 if(!l.keys.isEmpty()) {
                     JSONArray keys=new JSONArray();
                     for(Script.Point pt:l.keys) {
@@ -113,7 +117,8 @@ final class ScriptIO {
                 }
                 lines.put(obj);
             }
-            String out=new JSONObject().put("manying",1).put("delay",script.delay).put("people",people).put("lines",lines).toString();
+            String out=new JSONObject().put("manying",1).put("duration",script.referenceDuration)
+                    .put("delay",script.delay).put("people",people).put("lines",lines).toString();
             if(out==null || out.getBytes(StandardCharsets.UTF_8).length>Subtitles.MAX_BYTES)
                 throw new IOException("工程超过 8 MB，请分集编辑");
             return out;

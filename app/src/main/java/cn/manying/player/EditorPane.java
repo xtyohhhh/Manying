@@ -22,7 +22,7 @@ final class EditorPane {
     private TextView state,who,clock,label,originalText;
     private LinearLayout colors,shapes;
     private SeekBar slider;
-    private boolean newShot,changed,roleTouched;
+    private boolean newShot,changed;
     private CheckBox cut;
     private final Deque<ArrayList<Script.Point>> history=new ArrayDeque<>();
 
@@ -36,13 +36,7 @@ final class EditorPane {
     }
     void attach(){
         p.stage.setClickable(false);
-        p.film.setOnTouchListener((view,event)->{
-            if(event.getActionMasked()==MotionEvent.ACTION_UP){
-                float x=clamp(event.getX()/view.getWidth()),y=clamp(event.getY()/view.getHeight());
-                addPoint(x,y);view.performClick();
-            }
-            return true;
-        });
+        p.film.marker((x,y)->addPoint(clamp(x),clamp(y)));
     }
     private float clamp(float val){return Math.min(.998f,Math.max(.002f,val));}
     long at(){return draft.start+offset;}
@@ -64,7 +58,7 @@ final class EditorPane {
     }
     private void addPoint(float x,float y){
         record();
-        if(draft.keys.isEmpty()||draft.estimated){
+        if(draft.keys.isEmpty()||draft.autoPoint){
             // One tap is useful even on a paused middle frame. Replace uncertain tracks first.
             draft.keys.clear();draft.put(new Script.Point(0,x,y,.112f,true));
         }else{
@@ -73,7 +67,7 @@ final class EditorPane {
             if(draft.keys.size()>=Script.MAX_KEYS){u.toast("定位点已满");return;}
             draft.put(new Script.Point(t,x,y,.112f,t==0||newShot));
         }
-        draft.estimated=false;
+        draft.autoPoint=false;
         if(cut!=null)cut.setChecked(false);
         refreshInfo();p.bubbles.reset();
     }
@@ -81,7 +75,7 @@ final class EditorPane {
         if(state==null)return;
         int n=draft.keys.size();
         String status=n==0?"无指向":draft.locate(at())==null?"此时画外":n+" 个定位点";
-        if(draft.estimated)status="待确认 · "+status;
+        if(draft.autoPoint)status="待确认 · "+status;
         state.setText(status);
         clock.setText(String.format(Locale.ROOT,"%.2f / %.2f 秒",offset/1000.,(draft.end-draft.start)/1000.));
         if(draft.keys.isEmpty())label.setText("轻点说话人的脸，可为整句设置位置。");
@@ -116,19 +110,19 @@ final class EditorPane {
         u.gap(positions);
         u.add(positions,u.button("此后画外",Ui.TINT,Ui.PLUM,()->{
             if(draft.keys.size()>=Script.MAX_KEYS){u.toast("定位点已满");return;}
-            record();draft.estimated=false;
+            record();draft.autoPoint=false;
             draft.keys.removeIf(k->k.at>=offset);
             draft.put(Script.Point.off(offset));
             p.bubbles.reset();refreshInfo();
         }),-2,36);
         u.space(positions,6);
         u.add(positions,u.button("整句无尾",Ui.TINT,Ui.PLUM,()->{
-            record();draft.keys.clear();draft.estimated=false;p.bubbles.reset();refreshInfo();
+            record();draft.keys.clear();draft.autoPoint=false;p.bubbles.reset();refreshInfo();
         }),-2,36);
         u.add(positions,u.action("restore","撤销上次定位",Ui.PLUM,()->{
             draft.keys.clear();
             draft.keys.addAll(history.isEmpty()?initial:history.pop());
-            draft.estimated=draft.keys.equals(initial)&&original.estimated;
+            draft.autoPoint=draft.keys.equals(initial)&&original.autoPoint;
             p.bubbles.reset();refreshInfo();
         }),39,42);
         u.space(box,6);u.rule(box);
@@ -148,6 +142,11 @@ final class EditorPane {
         shapes=u.add(box,u.row(),-1,45);
         refreshRole();refreshInfo();
         u.space(box,6);
+        if(original.estimated||original.autoPoint) {
+            CheckBox confirm=new CheckBox(a);confirm.setText("已核对本句的角色和位置");confirm.setTextSize(14);
+            confirm.setChecked(confirmed);confirm.setOnCheckedChangeListener((v,yes)->{confirmed=yes;changed=true;});
+            u.add(box,confirm,-1,45);
+        }
         u.fill(box,u.text("角色名称、颜色和造型会沿用到该角色的所有台词。位置只改这一句。",12,Ui.SUB,false));
         return scroll;
     }
@@ -164,14 +163,14 @@ final class EditorPane {
             slot.addView(chip,new FrameLayout.LayoutParams(u.dp(on?32:26),u.dp(on?32:26),Gravity.CENTER));
             slot.setContentDescription(Ui.COLORS[i]);slot.setSelected(on);
             u.press(slot,Color.TRANSPARENT,22,()->{
-                ensureRole();chosen.color=k;roleTouched=true;changed=true;refreshRole();
+                ensureRole();chosen.color=k;changed=true;refreshRole();
             });
         }
         for(int i=0;i<Ui.SHAPES.length;i++){
             final int j=i;boolean selected=chosen==null?i==0:chosen.shape==i;
             if(i>0)u.space(shapes,7);
             TextView t=u.button(Ui.SHAPES[i],selected?Ui.PLUM:Ui.TINT,selected?Ui.WHITE:Ui.SUB,()->{
-                ensureRole();chosen.shape=j;changed=roleTouched=true;refreshRole();
+                ensureRole();chosen.shape=j;changed=true;refreshRole();
             });
             t.setSelected(selected);u.pad(t,1,0);u.flex(shapes,t,38);
         }
@@ -184,7 +183,7 @@ final class EditorPane {
         new AlertDialog.Builder(a).setTitle("这句是谁说的？").setItems(names,(d,i)->{
             if(i==names.length-1){nameDialog(true);return;}
             select(i==0?null:cast.get(i-1));
-            changed=roleTouched=true;
+            changed=true;
             refreshRole();
         }).show();
     }
@@ -210,7 +209,7 @@ final class EditorPane {
             }
             if(create)select(new Script.Person("",s,p.script.people.size()%8,0));
             else chosen.name=s;
-            changed=roleTouched=true;
+            changed=true;
             refreshRole();dialog.dismiss();
         }));
         dialog.show();
@@ -234,8 +233,9 @@ final class EditorPane {
         new AlertDialog.Builder(a).setTitle("放弃本次编辑？")
                 .setNegativeButton("继续编辑",null).setPositiveButton("放弃",(d,i)->p.closeEditor()).show();
     }
+    private boolean confirmed;
     private void save(){
-        Script data=p.script;
+        Script data=p.script.fork();
         if(chosen!=null){
             if(chosen.id.isEmpty()){
                 String id=data.ensurePerson(chosen.name);
@@ -245,9 +245,10 @@ final class EditorPane {
             data.people.put(chosen.id,chosen);
             draft.role=chosen.id;
         }else draft.role="";
-        if(roleTouched)draft.estimated=false;
+        if(confirmed||!draft.role.equals(original.role))draft.estimated=false;
+        if(confirmed)draft.autoPoint=false;
         data.lines.set(index,draft);
-        p.saveEdited(()->{
+        p.saveEdited(data,()->{
             p.closeEditor();
             u.toast("已在本机保存");
         });

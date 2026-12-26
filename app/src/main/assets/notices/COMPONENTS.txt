@@ -1,0 +1,63 @@
+漫映 · 组件与来源
+本应用使用 AndroidX Media3 ExoPlayer 播放媒体、AndroidX Activity 支持系统返回手势。以下为 releaseRuntimeClasspath 解析清单，含平台约束和重复包占位依赖。清单中的依赖由构建系统从 Google Maven 与 Maven Central 获取，最终打包时会裁剪无用代码。
+
+AndroidX 与 Media3 · The Android Open Source Project / Google
+https://developer.android.com/jetpack/androidx
+https://github.com/androidx/media
+
+Guava · Google / Guava Authors
+https://github.com/google/guava
+
+Kotlin、注解与协程 · JetBrains 与 Kotlin 贡献者
+https://github.com/JetBrains/kotlin
+https://github.com/Kotlin/kotlinx.coroutines
+
+版本与依赖
+androidx.activity:activity:1.10.1
+androidx.annotation:annotation:1.8.1
+androidx.annotation:annotation-experimental:1.4.0
+androidx.annotation:annotation-jvm:1.8.1
+androidx.arch.core:core-common:2.2.0
+androidx.arch.core:core-runtime:2.2.0
+androidx.collection:collection:1.2.0
+androidx.concurrent:concurrent-futures:1.1.0
+androidx.core:core:1.13.0
+androidx.core:core-ktx:1.13.0
+androidx.core:core-viewtree:1.0.0
+androidx.exifinterface:exifinterface:1.3.6
+androidx.interpolator:interpolator:1.0.0
+androidx.lifecycle:lifecycle-common:2.6.2
+androidx.lifecycle:lifecycle-livedata-core:2.6.2
+androidx.lifecycle:lifecycle-runtime:2.6.2
+androidx.lifecycle:lifecycle-viewmodel:2.6.2
+androidx.lifecycle:lifecycle-viewmodel-savedstate:2.6.2
+androidx.media3:media3-common:1.9.3
+androidx.media3:media3-container:1.9.3
+androidx.media3:media3-database:1.9.3
+androidx.media3:media3-datasource:1.9.3
+androidx.media3:media3-decoder:1.9.3
+androidx.media3:media3-exoplayer:1.9.3
+androidx.media3:media3-extractor:1.9.3
+androidx.profileinstaller:profileinstaller:1.4.0
+androidx.savedstate:savedstate:1.2.1
+androidx.startup:startup-runtime:1.1.1
+androidx.tracing:tracing:1.0.0
+androidx.versionedparcelable:versionedparcelable:1.1.1
+com.google.guava:failureaccess:1.0.2
+com.google.guava:guava:33.3.1-android
+com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava
+org.jetbrains:annotations:23.0.0
+org.jetbrains.kotlin:kotlin-bom:1.8.0
+org.jetbrains.kotlin:kotlin-stdlib:2.2.10
+org.jetbrains.kotlin:kotlin-stdlib-common:2.2.10
+org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.20
+org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.20
+org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3
+org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.7.3
+org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3
+org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.7.3
+
+《末班车》为项目专门绘制的无声示例。APP 不含用户影片、模型或网络识别功能。
+设计参考为 SpeechBubbleSubtitles 与 Speaker-following Video Subtitles。字幕排版和 Android 编辑功能独立实现。研究资料、制作工具、版本与开发辅助说明详见公开仓库。
+
+https://github.com/xtyohhhh/Manying

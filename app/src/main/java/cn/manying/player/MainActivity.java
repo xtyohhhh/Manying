@@ -171,7 +171,19 @@ public final class MainActivity extends ComponentActivity {
             "识别结果\nASS 角色栏可自动建立角色。普通字幕不含人物坐标。带空心圆的标记来自可选电脑端的估计，可在设置里关闭或人工修正。\n\n"+
             "隐私与来源\n数据保存在本机。导出文件含台词与位置，不含视频。示例《末班车》为原创无声短片。\n\n"+
             "播放器使用 AndroidX Media3（Apache 2.0）。完整依赖及说明见项目仓库 github.com/xtyohhhh/Manying。")
+            .setNeutralButton("组件与许可",(dialog,which)->notices())
             .setPositiveButton("知道了",null).show();
+    }
+    private void notices(){
+        work(()->{
+            String content;
+            try(InputStream list=getAssets().open("notices/COMPONENTS.txt");
+                InputStream terms=getAssets().open("notices/APACHE-2.0.txt")){
+                content=Subtitles.read(list)+"\n"+Subtitles.read(terms);
+            }
+            return ()->new AlertDialog.Builder(this).setTitle("组件与许可").setMessage(content)
+                    .setPositiveButton("关闭",null).show();
+        });
     }
     void pick(int request){
         if(busy)return;
@@ -248,9 +260,9 @@ public final class MainActivity extends ComponentActivity {
                         }
                     }
                 }
-                script=sub==null?new Script():library.readScript(sub);
+                script=sub==null?library.embedded(film,file):library.readScript(sub);
                 w=new Library.Work(UUID.randomUUID().toString(),Library.title(file),film.toString(),
-                        sub==null?"":library.filename(sub));
+                        sub==null?(script.size()==0?"":"MKV 内封文字轨"):library.filename(sub));
             }
             if(w.count==0&&script.size()>0)library.save(w,script);
             else library.remember(w);

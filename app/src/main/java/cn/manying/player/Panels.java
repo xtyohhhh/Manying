@@ -5,6 +5,9 @@ import android.view.*;
 import android.widget.*;
 import java.io.*;
 import java.util.Locale;
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
+import androidx.media3.common.Tracks;
 
 /** Secondary operations share a small dialog presentation so the film is never replaced by a settings page. */
 final class Panels {
@@ -35,7 +38,7 @@ final class Panels {
                     a.library.save(p.work,clean);
                     return ()->{
                         p.work.subtitle="原创示例";p.script=clean;
-                        p.bubbles.setScript(clean);p.bubbles.mode=0;p.bubbles.language=0;
+                        p.bubbles.setScript(clean);p.bubbles.mode=0;p.bubbles.language=0;p.bubbles.wrongCut=false;
                         p.displayChanged();p.seek(0);u.toast("已恢复示例");
                     };
                 });
@@ -45,11 +48,22 @@ final class Panels {
         int marked=0,estimated=0,dual=0;
         for(Script.Line l:p.script.lines) {
             if(!l.alt.isEmpty())dual++;
-            if(l.estimated)estimated++;
+            if(l.estimated||l.autoPoint)estimated++;
             for(Script.Point pt:l.keys)if(pt.visible()){marked++;break;}
         }
         String source=p.work.subtitle.isEmpty()?"尚未导入外部字幕":p.work.subtitle;
-        String text=source+"\n\n"+p.script.size()+" 条字幕，其中对白 "+p.script.dialogueCount()+" 条，双语 "+dual+
+        StringBuilder media=new StringBuilder();
+        for(Tracks.Group group:p.engine.getCurrentTracks().getGroups()){
+            for(int i=0;i<group.length;i++)if(group.isTrackSelected(i)){
+                Format f=group.getTrackFormat(i);
+                if(group.getType()==C.TRACK_TYPE_VIDEO){
+                    media.append(f.width).append(" × ").append(f.height).append("  ").append(f.sampleMimeType).append("\n");
+                }else if(group.getType()==C.TRACK_TYPE_AUDIO){
+                    media.append(f.sampleRate).append(" Hz  ").append(f.sampleMimeType).append("\n");
+                }
+            }
+        }
+        String text=media+Ui.clock(p.duration())+"   ·   "+source+"\n\n"+(p.bubbles.wrongCut?"视频时长与工程不一致。播放时不显示尾巴。\n":"")+p.script.size()+" 条字幕，其中对白 "+p.script.dialogueCount()+" 条，双语 "+dual+
                 " 条。\n角色 "+p.script.people.size()+" 个，带位置 "+marked+" 条，含估计信息 "+estimated+" 条。\n\n"+
                 "时间偏移 "+p.script.delay+" ms。正值让字幕晚出现。\n\n"+
                 "字幕中的空心圆表示估计分组，颜色和位置可在台本里重新指定。导出不会包含视频。";
@@ -115,7 +129,7 @@ final class Panels {
                     p.bubbles.scale=new float[]{.85f,1f,1.16f}[values[1]];
                     p.bubbles.all=all.isChecked();p.bubbles.allowEstimates=auto.isChecked();
                     if(p.script.delay!=values[2]&&p.script.size()>0){
-                        p.script.delay=values[2];p.saveEdited(p::displayChanged);
+                        Script next=p.script.fork();next.delay=values[2];p.saveEdited(next,p::displayChanged);
                     }else p.displayChanged();
                 }).show();
     }

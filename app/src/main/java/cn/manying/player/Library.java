@@ -3,6 +3,7 @@ package cn.manying.player;
 import android.content.*;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
 import android.util.AtomicFile;
 import org.json.*;
@@ -116,6 +117,20 @@ final class Library {
     }
     Script readScript(Uri uri) throws IOException {
         try(InputStream in=context.getContentResolver().openInputStream(uri)){return ScriptIO.load(in);}
+    }
+    Script embedded(Uri uri,String file){
+        if(file.toLowerCase(Locale.ROOT).endsWith(".mkv")){
+            try {
+                ParcelFileDescriptor descriptor=context.getContentResolver().openFileDescriptor(uri,"r");
+                if(descriptor!=null)try(FileInputStream in=new ParcelFileDescriptor.AutoCloseInputStream(descriptor)){
+                    Script track=MatroskaText.read(in.getChannel());
+                    if(track!=null)return track;
+                }
+            } catch(IOException|RuntimeException unsupported) {
+                // A non-seekable or unusual container can still be played by Media3.
+            }
+        }
+        return new Script();
     }
     void export(Uri uri,Script script) throws IOException {
         byte[] data=ScriptIO.encode(script).getBytes(StandardCharsets.UTF_8);

@@ -103,6 +103,8 @@ final class Ui {
         private final int pixels;
         private final String key;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private static final int[] HEIGHTS={4,8,6,9,3};
+        private final Path neck=new Path();
         Glyph(Context c,String type,int color,int size) {
             super(c); pixels=size;key=type;
             paint.setColor(color);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeCap(Paint.Cap.ROUND);
@@ -164,12 +166,12 @@ final class Ui {
                 case "edit":
                     stroke(c,4,16,16,4,20,8,8,20,3,21,4,16);stroke(c,14,6,18,10);break;
                 case "sound":
-                    for(int i=0;i<5;i++){int h=new int[]{4,8,6,9,3}[i];stroke(c,4+4*i,12-h,4+4*i,12+h);}break;
+                    for(int i=0;i<5;i++){int h=HEIGHTS[i];stroke(c,4+4*i,12-h,4+4*i,12+h);}break;
                 case "subtitle":
                     c.drawRoundRect(2,4,22,20,3,3,p);stroke(c,6,11,8,11);stroke(c,12,11,18,11);stroke(c,6,15,14,15);stroke(c,17,15,18,15);break;
                 case "person":
                     c.drawCircle(12,7,4,p);
-                    Path q=new Path();q.moveTo(4,21);q.cubicTo(4,11,20,11,20,21);c.drawPath(q,p);break;
+                    neck.rewind();neck.moveTo(4,21);neck.cubicTo(4,11,20,11,20,21);c.drawPath(neck,p);break;
                 case "bubble":
                     c.drawRoundRect(2,3,22,18,5,5,p);stroke(c,6,18,6,22,12,18);stroke(c,7,9,17,9);stroke(c,7,13,13,13);break;
                 case "restore":
