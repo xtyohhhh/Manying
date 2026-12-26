@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="brand">#675293</color>
     <string name="app_name">漫映</string>
-    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <string name="line_count">%1$s  %2$d</string>
+    <string name="estimated">○ %1$s</string>
+    <style name="AppTheme" parent="BaseTheme"/>
+    <style name="BaseTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowBackground">#F8F6F2</item>
         <item name="android:colorAccent">#63538B</item>
         <item name="android:colorControlActivated">#63538B</item>
