@@ -27,6 +27,9 @@ local.properties
 *.vtt
 *.bubble.json
 *.manying.json
+*hints*.json
+*.speakers.json
+work-media/
 *.onnx
 *.npz
 *.npy
