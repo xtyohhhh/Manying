@@ -61,6 +61,18 @@ final class ScriptIO {
                         }
                     }
                 }
+                JSONArray zones=item.optJSONArray("avoid");
+                if(zones!=null) {
+                    check(zones.length()<=512,"画面避让区域过多");
+                    for(int j=0;j<zones.length();j++) {
+                        JSONArray z=zones.getJSONArray(j);
+                        long a=z.getLong(0),b=z.getLong(1);
+                        float x=(float)z.getDouble(2),y=(float)z.getDouble(3);
+                        float r=(float)z.getDouble(4),d=(float)z.getDouble(5);
+                        check(a>=0 && b<=end-start && a<b && x>=0 && y>=0 && x<r && y<d && r<=1 && d<=1,"避让区域无效");
+                        l.avoid.add(new Script.Guard(a,b,x,y,r,d));
+                    }
+                }
                 script.lines.add(l);
             }
             script.index();
@@ -92,6 +104,12 @@ final class ScriptIO {
                         keys.put(k);
                     }
                     obj.put("keys",keys);
+                }
+                if(!l.avoid.isEmpty()) {
+                    JSONArray zones=new JSONArray();
+                    for(Script.Guard r:l.avoid) zones.put(new JSONArray().put(r.from).put(r.until)
+                            .put((double)r.left).put((double)r.top).put((double)r.right).put((double)r.bottom));
+                    obj.put("avoid",zones);
                 }
                 lines.put(obj);
             }

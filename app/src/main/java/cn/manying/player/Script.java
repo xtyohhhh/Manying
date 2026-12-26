@@ -32,12 +32,21 @@ public final class Script {
         static Point off(long at) { return new Point(at,-1,-1,0,true); }
         boolean visible() { return x>=0 && y>=0; }
     }
+    static final class Guard {
+        final long from,until;
+        final float left,top,right,bottom;
+        Guard(long from,long until,float left,float top,float right,float bottom) {
+            this.from=from; this.until=until;
+            this.left=left; this.top=top; this.right=right; this.bottom=bottom;
+        }
+    }
     static final class Line {
         final long start,end;
         String text,alt,role;
         int kind;
         boolean top,estimated;
         final ArrayList<Point> keys=new ArrayList<>();
+        final ArrayList<Guard> avoid=new ArrayList<>();
 
         Line(long start,long end,String text,String alt,String role,int kind,boolean top) {
             this.start=start; this.end=end; this.text=text; this.alt=alt;
@@ -50,7 +59,7 @@ public final class Script {
         }
         Line copy() {
             Line l=new Line(start,end,text,alt,role,kind,top);
-            l.estimated=estimated; l.keys.addAll(keys);
+            l.estimated=estimated; l.keys.addAll(keys); l.avoid.addAll(avoid);
             return l;
         }
         /** Key times are relative to this sentence. Do not glide across edits or disappearances. */
