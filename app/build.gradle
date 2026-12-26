@@ -3,31 +3,33 @@ plugins {
 }
 
 android {
-    namespace 'cn.manying.player'
-    compileSdk 37
+    namespace = 'cn.manying.player'
+    compileSdk = 37
 
     defaultConfig {
-        applicationId 'cn.manying.player'
-        minSdk 26
-        targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        applicationId = 'cn.manying.player'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0'
     }
     buildTypes {
         release {
             // Locally installable course build. No production signing material in this repository.
-            signingConfig signingConfigs.debug
-            minifyEnabled true
-            shrinkResources true
+            signingConfig = signingConfigs.debug
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        encoding = 'UTF-8'
     }
 }
 dependencies {
     implementation 'androidx.media3:media3-exoplayer:1.9.3'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
 }
