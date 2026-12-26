@@ -346,7 +346,8 @@ def prepare(video, ass, visual, voice, out, hints=None, appearance=None):
     guesses={}
     if voice is not None:
         with np.load(voice,allow_pickle=False) as cache:
-            if str(cache['video'])!=digest or str(cache['subs'])!=file_id(ass) or str(cache['model'])!=VOICE_DIGEST:
+            if (str(cache['video'])!=digest or str(cache['subs'])!=file_id(ass)
+                    or str(cache['model'])!=VOICE_DIGEST or str(cache.get('windowing',''))!='exclusive-v2'):
                 raise ValueError("Voice cache does not correspond to these inputs")
             guesses,_=group_voices(cache,lines)
     names={}

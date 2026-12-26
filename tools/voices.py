@@ -81,6 +81,32 @@ def file_id(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def exclusive_intervals(lines):
+    """Select the longest part of each line unshared with another dialogue cue."""
+    # Each active-set change closes one interval. Avoid rescanning all lines for every line.
+    boundaries=[]
+    for i,item in enumerate(lines):
+        if not item['kind']:
+            boundaries.append((item['start'],1,i))
+            boundaries.append((item['end'],0,i))
+    active=set()
+    answer={}
+    last=0
+    for t,opens,i in sorted(boundaries):
+        if t>last and len(active)==1:
+            who=next(iter(active))
+            a,b=answer.get(who,(0,0))
+            if t-last>b-a:
+                answer[who]=(last,t)
+        if opens:
+            active.add(i)
+        else:
+            active.discard(i)
+        last=t
+    return {i:(a,b) for i,(a,b) in answer.items()
+            if b-a >= (480 if (a,b)==(lines[i]["start"],lines[i]["end"]) else 800)}
+
+
 def features(video, subs, model_path, output):
     if output.exists():
         raise FileExistsError(f"Already cached: {output}")
@@ -97,10 +123,9 @@ def features(video, subs, model_path, output):
     pcm = np.frombuffer(audio, dtype='<i2')
     indices = []
     embeddings = []
-    for idx, cue in enumerate(lines):
-        if cue['kind'] or cue['end']-cue['start'] < 300:
-            continue
-        samples = pcm[cue['start']*16:min(cue['start']+12000,cue['end'])*16].astype('float32')
+    windows = exclusive_intervals(lines)
+    for idx,(start,end) in sorted(windows.items()):
+        samples = pcm[start*16:min(start+12000,end)*16].astype('float32')
         if len(samples)<4800 or np.max(np.abs(samples))<40:
             continue
         f = fbank(torch.from_numpy(samples[None,:]), num_mel_bins=80, sample_frequency=16000,
@@ -115,7 +140,7 @@ def features(video, subs, model_path, output):
             print(f'{len(indices)} dialogue embeddings',flush=True)
     matrix = np.asarray(embeddings,dtype=np.float32).reshape((-1,256))
     with output.open('xb') as out:
-        np.savez_compressed(out, video=video_id(video), subs=file_id(subs), indices=np.array(indices,dtype=np.int32),
+        np.savez_compressed(out, windowing='exclusive-v2', video=video_id(video), subs=file_id(subs), indices=np.array(indices,dtype=np.int32),
                             emb=matrix, model=VOICE_DIGEST)
     print(f'{len(matrix)} embeddings, {len(lines)} events',flush=True)
 

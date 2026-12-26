@@ -2,6 +2,26 @@
 from unittest import TestCase
 import numpy as np
 from arrange import agreement, make_keys, appearance_scores, group_voices
+from voices import exclusive_intervals
+
+
+class VoiceWindowTest(TestCase):
+    @staticmethod
+    def data(*windows):
+        return [dict(start=start,end=end,kind=0) for start,end in windows]
+
+    def test_mask_overlap_both_ways(self):
+        lines=self.data((0,3800),(1100,4100))
+        self.assertEqual({0:(0,1100)},exclusive_intervals(lines))
+
+    def test_choose_longest_non_mixed_part(self):
+        lines=self.data((0,7000),(1200,3100),(5400,6400))
+        self.assertEqual({0:(3100,5400)},exclusive_intervals(lines))
+
+    def test_boundaries_and_stage_notes(self):
+        lines=self.data((0,590),(590,2000),(2000,2450))
+        lines.append(dict(start=0,end=2500,kind=2))
+        self.assertEqual({0:(0,590),1:(590,2000)},exclusive_intervals(lines))
 
 
 class GeometryTest(TestCase):

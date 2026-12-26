@@ -64,13 +64,13 @@ def run(a):
     lines=parse_ass(a.ass)
     print(f"已读入 {len(lines)} 条事件，其中 {sum(not l['kind'] for l in lines)} 条对白。",flush=True)
     face=a.cache/'faces512.npz'
-    voice=None if a.visual_only else a.cache/'voices.npz'
+    voice=None if a.visual_only else a.cache/'voices-v2.npz'
     if not verified(face,{'video':identity,'model':FACE_DIGEST}):
         model=a.models/'anime-face.onnx'
         require_model(model, FACE_DIGEST)
         print("逐帧检测动画人物和镜头变化…",flush=True)
         detect(a.video,model,face,512,a.threads)
-    if voice is not None and not verified(voice,{'video':identity,'model':VOICE_DIGEST,'subs':file_id(a.ass)}):
+    if voice is not None and not verified(voice,{'video':identity,'model':VOICE_DIGEST,'subs':file_id(a.ass),'windowing':'exclusive-v2'}):
         model=a.models/'speaker.onnx'
         require_model(model,VOICE_DIGEST)
         print("按声线相似度分组…",flush=True)
